@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Arise Global Homes | Find • Connect • Move Forward</title>
+    <meta
+      name="description"
+      content="Discover verified rentals and homes for sale in your area. Sign up or log in with Gmail or Phone OTP as a Property Owner or Tenant/Buyer."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./css/styles.css" />
+  </head>
+  <body>
+    <!-- Header -->
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="#top" class="brand" aria-label="Arise Global Homes Home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 48 48" fill="none">
+              <path
+                d="M8 22L24 9L40 22"
+                stroke="white"
+                stroke-width="3.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <path
+                d="M32.5 14.5V10.5H36V17.5"
+                stroke="white"
+                stroke-width="2.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <rect x="20.5" y="19.5" width="7" height="7" rx="1" fill="white" fill-opacity="0.92" />
+              <path d="M24 19.5V26.5M20.5 23H27.5" stroke="#3b1d7a" stroke-width="1.2" />
+              <path d="M9 32.5C16.5 39.5 31.5 39 39 27.5" stroke="#FDBA74" stroke-width="3.4" stroke-linecap="round" />
+            </svg>
+          </span>
+          <span>
+            <strong class="brand-name">Arise Global Homes</strong>
+            <small class="brand-tagline">Find • Connect • Move Forward</small>
+          </span>
+        </a>
+
+        <div class="header-actions">
+          <span id="connection-pill" class="pill pill-subtle" title="API mode status">
+            Connecting...
+          </span>
+
+          <button type="button" id="btn-notifications" class="btn btn-outline-light hidden" aria-label="Notifications">
+            🔔 <span id="notif-badge" class="badge-count hidden">0</span>
+          </button>
+
+          <button type="button" id="btn-list-property" class="btn btn-outline-light">
+            + List Property
+          </button>
+
+          <div id="user-header-area" class="user-header-area">
+            <button type="button" id="btn-open-auth" class="btn btn-amber">
+              Login / Sign Up
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Hero + Device Location Bar -->
+      <div class="container hero-section">
+        <div class="hero-copy">
+          <span class="hero-badge">Verified Listings • Fair-Access Contact Credits</span>
+          <h1>Find trusted homes near your location</h1>
+          <p>
+            Allow device location access to automatically see verified rentals and homes for sale in
+            your area, or choose any global city below.
+          </p>
+        </div>
+
+        <div class="location-card">
+          <div class="location-status-row">
+            <div class="location-status">
+              <span class="loc-dot" id="loc-dot"></span>
+              <div>
+                <strong id="location-headline">Detecting your area...</strong>
+                <p id="location-subtext">
+                  Checking device GPS or saved region to load local properties.
+                </p>
+              </div>
+            </div>
+
+            <button type="button" id="btn-detect-location" class="btn btn-primary btn-sm">
+              📍 Use Device Location
+            </button>
+          </div>
+
+          <div class="location-pickers">
+            <label class="field-group">
+              <span>Country</span>
+              <select id="select-country" aria-label="Select Country"></select>
+            </label>
+
+            <label class="field-group">
+              <span>City / Region</span>
+              <select id="select-city" aria-label="Select City or Region"></select>
+            </label>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="container main-layout">
+      <!-- Listings Column -->
+      <section class="listings-section" aria-labelledby="listings-heading">
+        <div class="listings-toolbar">
+          <div>
+            <h2 id="listings-heading">Verified Homes in Your Area</h2>
+            <p id="listings-count-text" class="muted">Loading properties...</p>
+          </div>
+
+          <div class="filter-controls">
+            <div class="segmented" role="group" aria-label="Listing Type">
+              <button type="button" class="seg-btn active" data-type="ALL">All</button>
+              <button type="button" class="seg-btn" data-type="RENT">Rent</button>
+              <button type="button" class="seg-btn" data-type="SALE">Buy</button>
+            </div>
+
+            <input
+              type="search"
+              id="filter-search"
+              class="input-sm"
+              placeholder="Search neighborhood or amenity..."
+              aria-label="Search listings"
+            />
+
+            <input
+              type="number"
+              id="filter-max-price"
+              class="input-sm input-budget"
+              placeholder="Max budget"
+              min="0"
+              aria-label="Maximum budget"
+            />
+
+            <button type="button" id="btn-wishlist-filter" class="btn btn-ghost btn-sm">
+              ♡ Wishlist
+            </button>
+          </div>
+        </div>
+
+        <div id="listings-grid" class="listings-grid"></div>
+      </section>
+
+      <!-- Key Features Sidebar -->
+      <aside class="sidebar">
+        <div id="account-status-card" class="sidebar-card hidden">
+          <div class="sidebar-badge">Your Account</div>
+          <h3 id="sidebar-user-name">Member</h3>
+          <p id="sidebar-user-meta" class="muted"></p>
+          <div class="credits-box">
+            <div>
+              <span>Contact Credits</span>
+              <strong id="sidebar-credits" style="display:block">0</strong>
+            </div>
+            <button type="button" id="btn-buy-credits" class="btn btn-primary btn-xs">
+              + Buy Credits
+            </button>
+          </div>
+          <div class="sidebar-actions">
+            <button type="button" id="btn-switch-role" class="btn btn-outline btn-sm btn-full">
+              Switch Role
+            </button>
+            <button type="button" id="btn-logout" class="btn btn-danger-soft btn-sm btn-full">
+              Sign Out
+            </button>
+          </div>
+        </div>
+
+        <div class="sidebar-card">
+          <div class="sidebar-badge">★ Key Features</div>
+          <ul class="feature-list">
+            <li><span>🛡️</span> Verified Listings (Admin Checked)</li>
+            <li><span>💬</span> Owner-Approved Chat & Calls</li>
+            <li><span>🪙</span> Contact Credits (Fair Access)</li>
+            <li><span>🔔</span> Instant Deal Notifications</li>
+            <li><span>💜</span> Saved Wishlist</li>
+            <li><span>📅</span> Property Visit Scheduling</li>
+            <li><span>🔒</span> Secure Rental & Sale Agreements</li>
+          </ul>
+          <p class="sidebar-motto">Together, We Build a Better Living!</p>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Login / Sign-Up Pop-Up Modal (Gmail or Phone with OTP) -->
+    <div
+      id="auth-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="auth-modal-title"
+    >
+      <div class="modal-card">
+        <button
+          type="button"
+          id="btn-close-auth"
+          class="modal-close"
+          aria-label="Close login pop-up"
+        >
+          ×
+        </button>
+
+        <div class="modal-header">
+          <span class="modal-pill" id="auth-region-pill">📍 Area Selected</span>
+          <h2 id="auth-modal-title">Login or Sign Up to Continue</h2>
+          <p id="auth-modal-subtitle">
+            Choose your role and verify instantly with your <strong>Gmail</strong> or
+            <strong>Phone Number</strong>.
+          </p>
+        </div>
+
+        <!-- Step 1 inside Modal: Form -->
+        <div id="auth-step-form">
+          <!-- User Type Selector -->
+          <div class="role-toggle">
+            <button type="button" class="role-option active" data-role="TENANT_BUYER">
+              <strong>🔍 Tenant / Buyer</strong>
+              <small>Search, save & unlock owner contacts</small>
+            </button>
+            <button type="button" class="role-option" data-role="OWNER">
+              <strong>🏠 Property Owner</strong>
+              <small>List properties & approve seekers</small>
+            </button>
+          </div>
+
+          <!-- Sign Up / Login Tabs -->
+          <div class="mode-tabs">
+            <button type="button" class="mode-tab active" data-mode="signup">Sign Up</button>
+            <button type="button" class="mode-tab" data-mode="login">Login</button>
+          </div>
+
+          <!-- Channel Toggle: Gmail vs Phone -->
+          <div class="channel-toggle">
+            <button type="button" class="channel-btn active" data-channel="gmail">
+              <span class="gmail-g">G</span> Continue with Gmail
+            </button>
+            <button type="button" class="channel-btn" data-channel="phone">
+              📱 Continue with Phone
+            </button>
+          </div>
+
+          <form id="auth-request-form" class="auth-form">
+            <label id="fullname-field" class="field-group">
+              <span>Full Name</span>
+              <input
+                type="text"
+                id="auth-fullname"
+                placeholder="e.g. Aarav Sharma"
+                autocomplete="name"
+              />
+            </label>
+
+            <label id="gmail-field" class="field-group">
+              <span>Gmail Address</span>
+              <input
+                type="email"
+                id="auth-gmail"
+                placeholder="yourname@gmail.com"
+                autocomplete="email"
+              />
+            </label>
+
+            <label id="phone-field" class="field-group hidden">
+              <span>Phone Number</span>
+              <div class="phone-input-wrap">
+                <span id="auth-dial-code" class="dial-prefix">+91</span>
+                <input
+                  type="tel"
+                  id="auth-phone"
+                  placeholder="98765 43210"
+                  autocomplete="tel"
+                />
+              </div>
+            </label>
+
+            <div id="auth-form-error" class="alert alert-error hidden"></div>
+
+            <button type="submit" id="btn-send-otp" class="btn btn-primary btn-full">
+              Send Verification OTP
+            </button>
+          </form>
+
+          <button type="button" id="btn-browse-first" class="browse-link">
+            Browse local listings first without signing in →
+          </button>
+        </div>
+
+        <!-- Step 2 inside Modal: 6-Digit OTP Verify -->
+        <div id="auth-step-otp" class="hidden">
+          <p class="otp-sent-text">
+            Enter the 6-digit code sent to <strong id="otp-target-masked"></strong>
+          </p>
+
+          <div id="demo-otp-banner" class="alert alert-amber hidden">
+            <div>
+              Preview OTP: <strong id="demo-otp-value" class="mono"></strong>
+            </div>
+            <button type="button" id="btn-autofill-otp" class="btn btn-dark btn-xs">
+              Auto-fill
+            </button>
+          </div>
+
+          <div class="otp-boxes" id="otp-boxes">
+            <input type="text" inputmode="numeric" maxlength="6" class="otp-digit" aria-label="OTP digit 1" />
+            <input type="text" inputmode="numeric" maxlength="1" class="otp-digit" aria-label="OTP digit 2" />
+            <input type="text" inputmode="numeric" maxlength="1" class="otp-digit" aria-label="OTP digit 3" />
+            <input type="text" inputmode="numeric" maxlength="1" class="otp-digit" aria-label="OTP digit 4" />
+            <input type="text" inputmode="numeric" maxlength="1" class="otp-digit" aria-label="OTP digit 5" />
+            <input type="text" inputmode="numeric" maxlength="1" class="otp-digit" aria-label="OTP digit 6" />
+          </div>
+
+          <div id="auth-otp-error" class="alert alert-error hidden"></div>
+
+          <button type="button" id="btn-verify-otp" class="btn btn-primary btn-full">
+            Verify & Continue
+          </button>
+
+          <div class="otp-footer">
+            <button type="button" id="btn-edit-contact" class="link-btn">
+              ← Change Gmail / Phone
+            </button>
+            <button type="button" id="btn-resend-otp" class="link-btn">Resend OTP</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Owner Post Property Modal -->
+    <div
+      id="post-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="post-modal-title"
+    >
+      <div class="modal-card">
+        <button type="button" id="btn-close-post" class="modal-close" aria-label="Close">×</button>
+        <div class="modal-header">
+          <span class="modal-pill">Property Owner Portal</span>
+          <h2 id="post-modal-title">List Your Property</h2>
+          <p>Publish a listing in <strong id="post-region-label">your area</strong>.</p>
+        </div>
+
+        <form id="post-property-form" class="auth-form">
+          <label class="field-group">
+            <span>Property Title</span>
+            <input type="text" id="post-title" placeholder="e.g. Bright 2BHK Apartment Near Metro" required />
+          </label>
+          <label class="field-group">
+            <span>Neighborhood / Address</span>
+            <input type="text" id="post-neighborhood" placeholder="e.g. Koramangala 6th Block" required />
+          </label>
+          <div class="two-col">
+            <label class="field-group">
+              <span>Listing Type</span>
+              <select id="post-type">
+                <option value="RENT">For Rent</option>
+                <option value="SALE">For Sale</option>
+              </select>
+            </label>
+            <label class="field-group">
+              <span>Price</span>
+              <input type="number" id="post-price" placeholder="35000" min="1" required />
+            </label>
+          </div>
+          <div class="three-col">
+            <label class="field-group">
+              <span>Beds</span>
+              <input type="number" id="post-beds" value="2" min="1" max="12" required />
+            </label>
+            <label class="field-group">
+              <span>Baths</span>
+              <input type="number" id="post-baths" value="2" min="1" max="12" required />
+            </label>
+            <label class="field-group">
+              <span>Area (sqft)</span>
+              <input type="number" id="post-sqft" value="1150" min="150" required />
+            </label>
+          </div>
+          <label class="field-group">
+            <span>Furnishing</span>
+            <select id="post-furnished">
+              <option value="Semi-Furnished">Semi-Furnished</option>
+              <option value="Fully Furnished">Fully Furnished</option>
+              <option value="Unfurnished">Unfurnished</option>
+              <option value="Ready to Move">Ready to Move</option>
+            </select>
+          </label>
+          <div id="post-error" class="alert alert-error hidden"></div>
+          <button type="submit" class="btn btn-primary btn-full">Publish Verified Listing</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Property Hub Modal (Owner Chat, Visit Scheduling, Agreement) -->
+    <div
+      id="property-hub-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="hub-modal-title"
+    >
+      <div class="modal-card modal-wide">
+        <button type="button" id="btn-close-hub" class="modal-close" aria-label="Close">×</button>
+        <div class="modal-header">
+          <span class="modal-pill" id="hub-owner-pill">✓ Owner Contact Unlocked</span>
+          <h2 id="hub-modal-title">Property Connect Hub</h2>
+          <p id="hub-modal-subtitle" class="muted"></p>
+        </div>
+
+        <div class="mode-tabs hub-tabs">
+          <button type="button" class="hub-tab active" data-hub-tab="chat">💬 Owner Chat</button>
+          <button type="button" class="hub-tab" data-hub-tab="visit">📅 Schedule Visit</button>
+          <button type="button" class="hub-tab" data-hub-tab="agreement">🔒 Agreement</button>
+        </div>
+
+        <!-- Tab 1: Owner Chat -->
+        <div id="hub-panel-chat" class="hub-panel">
+          <div id="chat-thread" class="chat-thread"></div>
+          <form id="chat-form" class="chat-form">
+            <input
+              type="text"
+              id="chat-input"
+              placeholder="Write a message to the owner..."
+              maxlength="1000"
+              required
+            />
+            <button type="submit" class="btn btn-primary btn-sm">Send</button>
+          </form>
+        </div>
+
+        <!-- Tab 2: Schedule Visit -->
+        <div id="hub-panel-visit" class="hub-panel hidden">
+          <form id="visit-form" class="auth-form">
+            <div class="two-col">
+              <label class="field-group">
+                <span>Preferred Date</span>
+                <input type="date" id="visit-date" required />
+              </label>
+              <label class="field-group">
+                <span>Time Slot</span>
+                <select id="visit-slot">
+                  <option value="10:00 AM - 11:00 AM">10:00 AM - 11:00 AM</option>
+                  <option value="12:00 PM - 01:00 PM">12:00 PM - 01:00 PM</option>
+                  <option value="03:00 PM - 04:00 PM">03:00 PM - 04:00 PM</option>
+                  <option value="05:30 PM - 06:30 PM">05:30 PM - 06:30 PM</option>
+                </select>
+              </label>
+            </div>
+            <label class="field-group">
+              <span>Visit Type</span>
+              <select id="visit-type">
+                <option value="IN_PERSON">In-Person Walkthrough</option>
+                <option value="VIDEO_TOUR">Live Video Tour</option>
+              </select>
+            </label>
+            <label class="field-group">
+              <span>Notes (optional)</span>
+              <input type="text" id="visit-notes" placeholder="e.g. Bringing family, need parking info" />
+            </label>
+            <button type="submit" class="btn btn-primary btn-full">Confirm Visit Slot</button>
+          </form>
+          <div id="visit-list" class="sub-list"></div>
+        </div>
+
+        <!-- Tab 3: Secure Agreement -->
+        <div id="hub-panel-agreement" class="hub-panel hidden">
+          <form id="agreement-form" class="auth-form">
+            <div class="two-col">
+              <label class="field-group">
+                <span>Move-in / Closing Date</span>
+                <input type="date" id="agreement-date" required />
+              </label>
+              <label class="field-group">
+                <span>Term (Months)</span>
+                <input type="number" id="agreement-months" value="11" min="1" max="120" required />
+              </label>
+            </div>
+            <label class="field-group">
+              <span>Special Clauses / Notes</span>
+              <input type="text" id="agreement-notes" placeholder="e.g. Pet-friendly clause, deposit terms" />
+            </label>
+            <button type="submit" class="btn btn-primary btn-full">Generate Agreement Draft</button>
+          </form>
+          <div id="agreement-list" class="sub-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Contact Credits Modal -->
+    <div
+      id="credits-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="credits-modal-title"
+    >
+      <div class="modal-card modal-wide">
+        <button type="button" id="btn-close-credits" class="modal-close" aria-label="Close">×</button>
+        <div class="modal-header">
+          <span class="modal-pill">🪙 Fair-Access Contact Credits</span>
+          <h2 id="credits-modal-title">Top Up Contact Credits</h2>
+          <p class="muted">1 credit unlocks direct owner chat, visit scheduling, and agreement drafts for a property.</p>
+        </div>
+        <div id="credit-plans-grid" class="plan-grid"></div>
+      </div>
+    </div>
+
+    <!-- Notifications Modal -->
+    <div
+      id="notifications-modal"
+      class="modal-backdrop hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="notifications-modal-title"
+    >
+      <div class="modal-card">
+        <button type="button" id="btn-close-notifications" class="modal-close" aria-label="Close">×</button>
+        <div class="modal-header">
+          <span class="modal-pill">🔔 Activity & Deal Alerts</span>
+          <h2 id="notifications-modal-title">Notifications</h2>
+        </div>
+        <div id="notifications-list" class="notif-list"></div>
+      </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <script src="./js/config.js"></script>
+    <script src="./js/fallback-data.js"></script>
+    <script src="./js/app.js"></script>
+  </body>
+</html>
