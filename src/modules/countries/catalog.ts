@@ -1,0 +1,161 @@
+import type { CountryComplianceChecklist, CountryConfig } from "@/types/domain";
+
+const INDIA_CHECKLIST: CountryComplianceChecklist = {
+  legalFrameworkApproved: true,
+  verificationProcessApproved: true,
+  identityRulesApproved: true,
+  documentRulesApproved: true,
+  registryIntegrationsApproved: true,
+  addressFormatApproved: true,
+  currencyApproved: true,
+  paymentProvidersApproved: true,
+  taxRulesApproved: true,
+  agreementRulesApproved: true,
+  privacyRulesApproved: true,
+  localSupportReady: true,
+};
+
+const DISABLED_CHECKLIST: CountryComplianceChecklist = {
+  legalFrameworkApproved: false,
+  verificationProcessApproved: false,
+  identityRulesApproved: false,
+  documentRulesApproved: false,
+  registryIntegrationsApproved: false,
+  addressFormatApproved: false,
+  currencyApproved: false,
+  paymentProvidersApproved: false,
+  taxRulesApproved: false,
+  agreementRulesApproved: false,
+  privacyRulesApproved: false,
+  localSupportReady: false,
+};
+
+/**
+ * International-ready country catalog.
+ * LAUNCH POLICY: ONLY India ("IN") is enabled at launch.
+ * All other countries remain disabled until Super Admin compliance activation.
+ */
+export const INITIAL_COUNTRIES: CountryConfig[] = [
+  {
+    code: "IN",
+    name: "India",
+    flag: "🇮🇳",
+    dialCode: "+91",
+    currencyCode: "INR",
+    currencySymbol: "₹",
+    isEnabled: true,
+    launchStatus: "ENABLED",
+    activatedBy: "system-launch",
+    activatedAt: "2026-12-01T00:00:00.000Z",
+    complianceChecklist: { ...INDIA_CHECKLIST },
+    cities: [
+      { id: "in-bengaluru", countryCode: "IN", name: "Bengaluru", regionLabel: "Karnataka", lat: 12.9716, lng: 77.5946, popular: true, isActive: true },
+      { id: "in-mumbai", countryCode: "IN", name: "Mumbai", regionLabel: "Maharashtra", lat: 19.076, lng: 72.8777, popular: true, isActive: true },
+      { id: "in-delhi-ncr", countryCode: "IN", name: "Delhi NCR", regionLabel: "Delhi / Gurugram / Noida", lat: 28.6139, lng: 77.209, popular: true, isActive: true },
+      { id: "in-hyderabad", countryCode: "IN", name: "Hyderabad", regionLabel: "Telangana", lat: 17.385, lng: 78.4867, popular: true, isActive: true },
+      { id: "in-pune", countryCode: "IN", name: "Pune", regionLabel: "Maharashtra", lat: 18.5204, lng: 73.8567, isActive: true },
+      { id: "in-chennai", countryCode: "IN", name: "Chennai", regionLabel: "Tamil Nadu", lat: 13.0827, lng: 80.2707, isActive: true },
+      { id: "in-kochi", countryCode: "IN", name: "Kochi", regionLabel: "Kerala", lat: 9.9312, lng: 76.2673, isActive: true },
+    ],
+  },
+  {
+    code: "AE",
+    name: "United Arab Emirates",
+    flag: "🇦🇪",
+    dialCode: "+971",
+    currencyCode: "AED",
+    currencySymbol: "د.إ",
+    isEnabled: false,
+    launchStatus: "DISABLED",
+    complianceChecklist: { ...DISABLED_CHECKLIST },
+    cities: [
+      { id: "ae-dubai", countryCode: "AE", name: "Dubai", regionLabel: "Dubai Emirate", lat: 25.2048, lng: 55.2708, popular: true, isActive: false },
+      { id: "ae-abu-dhabi", countryCode: "AE", name: "Abu Dhabi", regionLabel: "Abu Dhabi Emirate", lat: 24.4539, lng: 54.3773, popular: true, isActive: false },
+    ],
+  },
+  {
+    code: "US",
+    name: "United States",
+    flag: "🇺🇸",
+    dialCode: "+1",
+    currencyCode: "USD",
+    currencySymbol: "$",
+    isEnabled: false,
+    launchStatus: "DISABLED",
+    complianceChecklist: { ...DISABLED_CHECKLIST },
+    cities: [
+      { id: "us-new-york", countryCode: "US", name: "New York", regionLabel: "NY Metro", lat: 40.7128, lng: -74.006, popular: true, isActive: false },
+      { id: "us-san-francisco", countryCode: "US", name: "San Francisco", regionLabel: "Bay Area, CA", lat: 37.7749, lng: -122.4194, popular: true, isActive: false },
+    ],
+  },
+  {
+    code: "GB",
+    name: "United Kingdom",
+    flag: "🇬🇧",
+    dialCode: "+44",
+    currencyCode: "GBP",
+    currencySymbol: "£",
+    isEnabled: false,
+    launchStatus: "DISABLED",
+    complianceChecklist: { ...DISABLED_CHECKLIST },
+    cities: [
+      { id: "gb-london", countryCode: "GB", name: "London", regionLabel: "Greater London", lat: 51.5072, lng: -0.1276, popular: true, isActive: false },
+    ],
+  },
+  {
+    code: "SG",
+    name: "Singapore",
+    flag: "🇸🇬",
+    dialCode: "+65",
+    currencyCode: "SGD",
+    currencySymbol: "S$",
+    isEnabled: false,
+    launchStatus: "DISABLED",
+    complianceChecklist: { ...DISABLED_CHECKLIST },
+    cities: [
+      { id: "sg-central", countryCode: "SG", name: "Central Region", regionLabel: "Orchard / Marina Bay", lat: 1.3521, lng: 103.8198, popular: true, isActive: false },
+    ],
+  },
+  {
+    code: "CA",
+    name: "Canada",
+    flag: "🇨🇦",
+    dialCode: "+1",
+    currencyCode: "CAD",
+    currencySymbol: "C$",
+    isEnabled: false,
+    launchStatus: "DISABLED",
+    complianceChecklist: { ...DISABLED_CHECKLIST },
+    cities: [
+      { id: "ca-toronto", countryCode: "CA", name: "Toronto", regionLabel: "Ontario", lat: 43.6532, lng: -79.3832, popular: true, isActive: false },
+    ],
+  },
+  {
+    code: "AU",
+    name: "Australia",
+    flag: "🇦🇺",
+    dialCode: "+61",
+    currencyCode: "AUD",
+    currencySymbol: "A$",
+    isEnabled: false,
+    launchStatus: "DISABLED",
+    complianceChecklist: { ...DISABLED_CHECKLIST },
+    cities: [
+      { id: "au-sydney", countryCode: "AU", name: "Sydney", regionLabel: "New South Wales", lat: -33.8688, lng: 151.2093, popular: true, isActive: false },
+    ],
+  },
+  {
+    code: "DE",
+    name: "Germany",
+    flag: "🇩🇪",
+    dialCode: "+49",
+    currencyCode: "EUR",
+    currencySymbol: "€",
+    isEnabled: false,
+    launchStatus: "DISABLED",
+    complianceChecklist: { ...DISABLED_CHECKLIST },
+    cities: [
+      { id: "de-berlin", countryCode: "DE", name: "Berlin", regionLabel: "Berlin", lat: 52.52, lng: 13.405, popular: true, isActive: false },
+    ],
+  },
+];

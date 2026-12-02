@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+:root {
+  --arise-navy: #0f172a;
+  --arise-indigo: #3730a3;
+  --arise-indigo-hover: #312e81;
+  --arise-emerald: #059669;
+  --arise-amber: #d97706;
+  --arise-crimson: #dc2626;
+  --arise-slate-50: #f8fafc;
+}
+
+body {
+  background-color: var(--arise-slate-50);
+  color: var(--arise-navy);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
