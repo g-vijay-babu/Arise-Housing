@@ -3,7 +3,11 @@ import { z } from "zod";
 import { attachSessionCookie, getTtlSecondsForScope, signSessionJwt } from "@/lib/auth/session";
 import { hashIpAddress } from "@/lib/crypto/otp";
 import { checkRateLimit } from "@/lib/security/rate-limit";
-import { createUserSession, verifyPrivilegedMfaChallenge } from "@/lib/store/platform-store";
+import {
+  createUserSession,
+  updateUserSession,
+  verifyPrivilegedMfaChallenge,
+} from "@/lib/store/platform-store";
 
 const VerifyMfaSchema = z.object({
   challengeId: z.string().min(1),
@@ -63,7 +67,7 @@ export async function POST(req: NextRequest) {
     portalScope: result.portalType,
     mfaLevel: result.mfaLevel,
   });
-  sessionRecord.expiresAt = expiresAt;
+  updateUserSession(sessionRecord.id, { expiresAt });
 
   const res = NextResponse.json({
     authenticated: true,

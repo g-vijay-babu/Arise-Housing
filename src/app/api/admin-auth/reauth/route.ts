@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { requirePrivilegedPortal } from "@/lib/auth/guards";
-import { verifyUserTotpForReauth } from "@/lib/store/platform-store";
+import { updateUserSession, verifyUserTotpForReauth } from "@/lib/store/platform-store";
 
 const ReauthSchema = z.object({
   code: z.string().regex(/^\d{6}$/, "Valid 6-digit TOTP code required."),
@@ -26,6 +26,6 @@ export async function POST(req: NextRequest) {
   }
 
   const nowIso = new Date().toISOString();
-  auth.ctx.session.reauthVerifiedAt = nowIso;
+  updateUserSession(auth.ctx.session.id, { reauthVerifiedAt: nowIso });
   return NextResponse.json({ ok: true, reauthVerifiedAt: nowIso });
 }

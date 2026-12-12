@@ -1,4 +1,4 @@
-import AdminPortalClient from "@/components/AdminPortalClient";
+import AdminPortalClient from "@/components/portals/AdminPortalClient";
 
 export const metadata = {
   title: "Administrator Secure Access — ARISE GLOBAL PROPERTIES",

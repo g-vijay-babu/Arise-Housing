@@ -1,11 +1,12 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import {
   createSalt,
   generateOtpCode,
   generateRecoveryCodes,
   hashOtp,
   hashRecoveryCode,
-  OTP_MAX_ATTEMPTS,
   OTP_TTL_MS,
   verifyOtpHash,
   verifyRecoveryCodeHash,
@@ -16,20 +17,27 @@ import { buildOtpAuthUri, generateTotpSecret, verifyTotpCode } from "@/lib/mfa/t
 import { INITIAL_COUNTRIES } from "@/modules/countries/catalog";
 import { isComplianceChecklistComplete, isCountryPubliclyEnabled } from "@/modules/countries/service";
 import { INDIA_LAUNCH_LISTINGS } from "@/modules/listings/seed-india";
+import { resetPrivateMediaBytesForTest } from "@/lib/storage/media-storage";
 import type {
   AdminAccessAuditEvent,
   AdminAccountRecord,
   AdminPortalType,
+  CommercialPropertyDetails,
   CountryComplianceChecklist,
   CountryConfig,
+  IndustrialPropertyDetails,
+  LandPropertyDetails,
+  ListingStatus,
   MfaChallengeRecord,
   MfaLevel,
   MfaMethodRecord,
   PortalScope,
   PropertyCategory,
   PropertyListingRecord,
+  PropertyMediaRecord,
   PublicUser,
   RecoveryCodeRecord,
+  ResidentialPropertyDetails,
   RoleCode,
   SecurityEventRecord,
   UserSessionRecord,
@@ -125,6 +133,7 @@ interface PlatformState {
   sessions: Map<string, UserSessionRecord>;
   publicOtpChallenges: PublicOtpChallengeRecord[];
   listings: PropertyListingRecord[];
+  propertyMedia: PropertyMediaRecord[];
   wishlists: Map<string, string[]>;
   unlockedContacts: Map<string, string[]>;
   messages: Map<string, ListingMessageRecord[]>;
@@ -149,6 +158,7 @@ function createInitialState(): PlatformState {
     sessions: new Map(),
     publicOtpChallenges: [],
     listings: structuredClone(INDIA_LAUNCH_LISTINGS),
+    propertyMedia: [],
     wishlists: new Map(),
     unlockedContacts: new Map(),
     messages: new Map(),
@@ -162,9 +172,162 @@ function createInitialState(): PlatformState {
   };
 }
 
-const globalForStore = globalThis as unknown as { __arisePlatformState?: PlatformState };
+const globalForStore = globalThis as unknown as {
+  __arisePlatformState?: PlatformState;
+  __ariseDisableDiskPersistence?: boolean;
+  __ariseLoadedMtimeMs?: number;
+};
+
+function getStoreFilePath(): string {
+  return process.env.ARISE_DATA_FILE || path.join(process.cwd(), "data", "platform-state.json");
+}
+
+function isDiskPersistenceEnabled(): boolean {
+  if (process.env.ARISE_DISABLE_DISK_PERSISTENCE === "true") return false;
+  if (process.env.ARISE_DATA_FILE) return true;
+  if (globalForStore.__ariseDisableDiskPersistence) return false;
+  if (process.argv.some((arg) => arg.includes("--test") || arg.endsWith(".test.ts"))) {
+    return false;
+  }
+  return true;
+}
+
+function serializeState(s: PlatformState): string {
+  return JSON.stringify(
+    {
+      countries: s.countries,
+      users: s.users,
+      adminAccounts: Array.from(s.adminAccounts.entries()),
+      mfaMethods: s.mfaMethods,
+      totpLastUsedStep: Array.from(s.totpLastUsedStep.entries()),
+      mfaChallenges: s.mfaChallenges,
+      recoveryCodes: s.recoveryCodes,
+      sessions: Array.from(s.sessions.entries()),
+      publicOtpChallenges: s.publicOtpChallenges,
+      listings: s.listings,
+      propertyMedia: s.propertyMedia,
+      wishlists: Array.from(s.wishlists.entries()),
+      unlockedContacts: Array.from(s.unlockedContacts.entries()),
+      messages: Array.from(s.messages.entries()),
+      visits: s.visits,
+      agreements: s.agreements,
+      notifications: Array.from(s.notifications.entries()),
+      creditTransactions: s.creditTransactions,
+      adminAccessAuditLogs: s.adminAccessAuditLogs,
+      securityEvents: s.securityEvents,
+      bootstrapLocked: s.bootstrapLocked,
+    },
+    null,
+    2
+  );
+}
+
+function deserializeState(raw: unknown): PlatformState {
+  const base = createInitialState();
+  if (!raw || typeof raw !== "object") return base;
+  const obj = raw as Record<string, unknown>;
+  return {
+    countries: Array.isArray(obj.countries) ? (obj.countries as CountryConfig[]) : base.countries,
+    users: Array.isArray(obj.users) ? (obj.users as InternalUserRecord[]) : base.users,
+    adminAccounts: Array.isArray(obj.adminAccounts)
+      ? new Map(obj.adminAccounts as Array<[string, AdminAccountRecord]>)
+      : base.adminAccounts,
+    mfaMethods: Array.isArray(obj.mfaMethods) ? (obj.mfaMethods as MfaMethodRecord[]) : base.mfaMethods,
+    totpLastUsedStep: Array.isArray(obj.totpLastUsedStep)
+      ? new Map(obj.totpLastUsedStep as Array<[string, number]>)
+      : base.totpLastUsedStep,
+    mfaChallenges: Array.isArray(obj.mfaChallenges)
+      ? (obj.mfaChallenges as MfaChallengeRecord[])
+      : base.mfaChallenges,
+    recoveryCodes: Array.isArray(obj.recoveryCodes)
+      ? (obj.recoveryCodes as RecoveryCodeRecord[])
+      : base.recoveryCodes,
+    sessions: Array.isArray(obj.sessions)
+      ? new Map(obj.sessions as Array<[string, UserSessionRecord]>)
+      : base.sessions,
+    publicOtpChallenges: Array.isArray(obj.publicOtpChallenges)
+      ? (obj.publicOtpChallenges as PublicOtpChallengeRecord[])
+      : base.publicOtpChallenges,
+    listings: Array.isArray(obj.listings)
+      ? (obj.listings as PropertyListingRecord[])
+      : base.listings,
+    propertyMedia: Array.isArray(obj.propertyMedia)
+      ? (obj.propertyMedia as PropertyMediaRecord[])
+      : base.propertyMedia,
+    wishlists: Array.isArray(obj.wishlists)
+      ? new Map(obj.wishlists as Array<[string, string[]]>)
+      : base.wishlists,
+    unlockedContacts: Array.isArray(obj.unlockedContacts)
+      ? new Map(obj.unlockedContacts as Array<[string, string[]]>)
+      : base.unlockedContacts,
+    messages: Array.isArray(obj.messages)
+      ? new Map(obj.messages as Array<[string, ListingMessageRecord[]]>)
+      : base.messages,
+    visits: Array.isArray(obj.visits) ? (obj.visits as VisitRecord[]) : base.visits,
+    agreements: Array.isArray(obj.agreements) ? (obj.agreements as AgreementRecord[]) : base.agreements,
+    notifications: Array.isArray(obj.notifications)
+      ? new Map(obj.notifications as Array<[string, NotificationRecord[]]>)
+      : base.notifications,
+    creditTransactions: Array.isArray(obj.creditTransactions)
+      ? (obj.creditTransactions as CreditTransactionRecord[])
+      : base.creditTransactions,
+    adminAccessAuditLogs: Array.isArray(obj.adminAccessAuditLogs)
+      ? (obj.adminAccessAuditLogs as AdminAccessAuditEvent[])
+      : base.adminAccessAuditLogs,
+    securityEvents: Array.isArray(obj.securityEvents)
+      ? (obj.securityEvents as SecurityEventRecord[])
+      : base.securityEvents,
+    bootstrapLocked: typeof obj.bootstrapLocked === "boolean" ? obj.bootstrapLocked : base.bootstrapLocked,
+  };
+}
+
+function persistState(): void {
+  if (!isDiskPersistenceEnabled() || !globalForStore.__arisePlatformState) return;
+  const filePath = getStoreFilePath();
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const json = serializeState(globalForStore.__arisePlatformState);
+  const tmpPath = `${filePath}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tmpPath, json, "utf8");
+    fs.renameSync(tmpPath, filePath);
+  } catch {
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {
+      // ignore cleanup error
+    }
+    fs.writeFileSync(filePath, json, "utf8");
+  }
+  try {
+    globalForStore.__ariseLoadedMtimeMs = fs.statSync(filePath).mtimeMs;
+  } catch {
+    // ignore stat error
+  }
+}
 
 function getState(): PlatformState {
+  if (isDiskPersistenceEnabled()) {
+    const filePath = getStoreFilePath();
+    try {
+      if (fs.existsSync(filePath)) {
+        const stat = fs.statSync(filePath);
+        if (!globalForStore.__arisePlatformState || stat.mtimeMs > (globalForStore.__ariseLoadedMtimeMs ?? 0)) {
+          const raw = JSON.parse(fs.readFileSync(filePath, "utf8"));
+          globalForStore.__arisePlatformState = deserializeState(raw);
+          globalForStore.__ariseLoadedMtimeMs = stat.mtimeMs;
+        }
+        return globalForStore.__arisePlatformState;
+      }
+    } catch {
+      // Fall back to fresh initial state if file cannot be read
+    }
+    if (!globalForStore.__arisePlatformState) {
+      globalForStore.__arisePlatformState = createInitialState();
+      persistState();
+    }
+    return globalForStore.__arisePlatformState;
+  }
+
   if (!globalForStore.__arisePlatformState) {
     globalForStore.__arisePlatformState = createInitialState();
   }
@@ -172,7 +335,15 @@ function getState(): PlatformState {
 }
 
 export function resetPlatformStoreForTest(): void {
+  if (!process.env.ARISE_DATA_FILE) {
+    globalForStore.__ariseDisableDiskPersistence = true;
+  }
+  globalForStore.__ariseLoadedMtimeMs = 0;
   globalForStore.__arisePlatformState = createInitialState();
+  resetPrivateMediaBytesForTest();
+  if (process.env.ARISE_DATA_FILE && isDiskPersistenceEnabled()) {
+    persistState();
+  }
 }
 
 function toPublicUser(user: InternalUserRecord): PublicUser {
@@ -272,6 +443,7 @@ export function activateCountryBySuperAdmin(params: {
     userAgent: null,
     metadata: { countryCode: code },
   });
+  persistState();
 
   return { ok: true, country: structuredClone(country) };
 }
@@ -305,6 +477,19 @@ export function createUserSession(params: {
     createdAt: new Date().toISOString(),
   };
   s.sessions.set(session.id, session);
+  persistState();
+  return session;
+}
+
+export function updateUserSession(
+  sessionId: string,
+  patch: { expiresAt?: string; reauthVerifiedAt?: string | null }
+): UserSessionRecord | null {
+  const session = getState().sessions.get(sessionId);
+  if (!session) return null;
+  if (patch.expiresAt !== undefined) session.expiresAt = patch.expiresAt;
+  if (patch.reauthVerifiedAt !== undefined) session.reauthVerifiedAt = patch.reauthVerifiedAt;
+  persistState();
   return session;
 }
 
@@ -317,6 +502,7 @@ export function revokeSessionById(sessionId: string, reason = "User logged out")
   if (!session) return false;
   session.revokedAt = new Date().toISOString();
   session.revocationReason = reason;
+  persistState();
   return true;
 }
 
@@ -329,6 +515,9 @@ export function revokeAllUserSessions(userId: string, reason = "Administrative r
       session.revocationReason = reason;
       count += 1;
     }
+  }
+  if (count > 0) {
+    persistState();
   }
   return count;
 }
@@ -363,6 +552,7 @@ export function createPublicOtpChallenge(challenge: PublicOtpChallengeRecord): P
     }
   }
   s.publicOtpChallenges.push(challenge);
+  persistState();
   return challenge;
 }
 
@@ -381,12 +571,16 @@ export function incrementPublicOtpAttempts(challengeId: string): PublicOtpChalle
   const ch = findPublicOtpChallenge(challengeId);
   if (!ch) return null;
   ch.attempts += 1;
+  persistState();
   return ch;
 }
 
 export function consumePublicOtpChallenge(challengeId: string): void {
   const ch = findPublicOtpChallenge(challengeId);
-  if (ch) ch.consumedAt = new Date().toISOString();
+  if (ch) {
+    ch.consumedAt = new Date().toISOString();
+    persistState();
+  }
 }
 
 export function upsertUserFromOtp(params: {
@@ -422,6 +616,7 @@ export function upsertUserFromOtp(params: {
     existing.countryName = params.countryName;
     existing.cityId = params.cityId;
     existing.cityName = params.cityName;
+    persistState();
     return toPublicUser(existing);
   }
 
@@ -451,6 +646,7 @@ export function upsertUserFromOtp(params: {
     "Your India account is verified. Explore approved properties across India.",
     "ACCOUNT"
   );
+  persistState();
   return toPublicUser(created);
 }
 
@@ -477,6 +673,7 @@ export function updateUserPreferences(
       user.roles.push(role);
     }
   }
+  persistState();
   return toPublicUser(user);
 }
 
@@ -586,6 +783,7 @@ export async function bootstrapSuperAdmin(params: {
     userAgent: null,
     metadata: { email: normalizedEmail },
   });
+  persistState();
 
   return {
     ok: true,
@@ -702,6 +900,7 @@ export async function createPrivilegedAdminAccount(params: {
     userAgent: null,
     metadata: { email: normalizedEmail, portalType },
   });
+  persistState();
 
   return {
     ok: true,
@@ -749,6 +948,7 @@ export async function startPrivilegedLoginChallenge(params: {
       userAgent: params.userAgent,
       metadata: { email: normalizedEmail },
     });
+    persistState();
     return { ok: false, status: 401, code: "INVALID_CREDENTIALS", error: "Invalid credentials." };
   }
 
@@ -764,6 +964,7 @@ export async function startPrivilegedLoginChallenge(params: {
       userAgent: params.userAgent,
       metadata: {},
     });
+    persistState();
     return {
       ok: false,
       status: 403,
@@ -809,6 +1010,7 @@ export async function startPrivilegedLoginChallenge(params: {
       userAgent: params.userAgent,
       metadata: { failedLoginAttempts: adminAccount.failedLoginAttempts },
     });
+    persistState();
     return { ok: false, status: 401, code: "INVALID_CREDENTIALS", error: "Invalid credentials." };
   }
 
@@ -851,6 +1053,7 @@ export async function startPrivilegedLoginChallenge(params: {
     userAgent: params.userAgent,
     metadata: { challengeId: challenge.id },
   });
+  persistState();
 
   return {
     ok: true,
@@ -900,6 +1103,7 @@ export function issueAdminFallbackOtp(params: {
     userAgent: null,
     metadata: {},
   });
+  persistState();
 
   return {
     ok: true,
@@ -1016,6 +1220,7 @@ export function verifyPrivilegedMfaChallenge(params: {
       userAgent: params.userAgent,
       metadata: { attempts: challenge.attempts, method: params.method },
     });
+    persistState();
     return {
       ok: false,
       status: 400,
@@ -1038,6 +1243,7 @@ export function verifyPrivilegedMfaChallenge(params: {
     userAgent: params.userAgent,
     metadata: { method: params.method },
   });
+  persistState();
 
   return {
     ok: true,
@@ -1058,6 +1264,7 @@ export function verifyUserTotpForReauth(userId: string, code: string): boolean {
   const res = verifyTotpCode(secret, code, { lastUsedStep });
   if (res.valid && res.matchedStep !== null) {
     s.totpLastUsedStep.set(totpMethod.id, res.matchedStep);
+    persistState();
     return true;
   }
   return false;
@@ -1094,6 +1301,7 @@ export function suspendPrivilegedAccount(params: {
     userAgent: null,
     metadata: { revokedSessions },
   });
+  persistState();
   return { ok: true, revokedSessions };
 }
 
@@ -1108,20 +1316,37 @@ export function getSecurityEvents(): SecurityEventRecord[] {
 // ------------------------------------------------------------------------------
 // Option C Listings & Ported Marketplace Workflows
 // ------------------------------------------------------------------------------
-export function getPublicPublishedListings(filters: {
+export interface ListingSearchFilters {
   cityId?: string;
   countryCode?: string;
   listingType?: string;
   category?: string;
+  propertyTypeCode?: string;
+  minPrice?: number;
   maxPrice?: number;
+  minArea?: number;
+  maxArea?: number;
+  bedrooms?: number;
+  furnished?: string;
+  fireNoc?: boolean;
+  minWorkstations?: number;
+  minClearHeightFt?: number;
+  minPowerLoadKw?: number;
+  craneProvision?: boolean;
+  landUseZone?: string;
+  conversionStatus?: string;
+  cornerPlot?: boolean;
+  sort?: "newest" | "price_asc" | "price_desc" | "area_desc";
   q?: string;
-}): PropertyListingRecord[] {
+}
+
+export function getPublicPublishedListings(filters: ListingSearchFilters): PropertyListingRecord[] {
   const s = getState();
   const enabledCodes = new Set(s.countries.filter(isCountryPubliclyEnabled).map((c) => c.code));
   const now = Date.now();
   const query = String(filters.q || "").trim().toLowerCase();
 
-  return s.listings.filter((item) => {
+  const matched = s.listings.filter((item) => {
     if (item.status !== "PUBLISHED") return false;
     if (!enabledCodes.has(item.countryCode)) return false;
     if (item.expiresAt && new Date(item.expiresAt).getTime() <= now) return false;
@@ -1133,15 +1358,85 @@ export function getPublicPublishedListings(filters: {
     if (filters.category && filters.category !== "ALL" && item.category !== filters.category) {
       return false;
     }
+    if (filters.propertyTypeCode && filters.propertyTypeCode !== "ALL" && item.propertyTypeCode !== filters.propertyTypeCode) {
+      return false;
+    }
+    if (filters.minPrice && Number.isFinite(filters.minPrice) && item.price < filters.minPrice) {
+      return false;
+    }
     if (filters.maxPrice && Number.isFinite(filters.maxPrice) && item.price > filters.maxPrice) {
       return false;
     }
+    if (filters.minArea && Number.isFinite(filters.minArea) && item.areaSqft < filters.minArea) {
+      return false;
+    }
+    if (filters.maxArea && Number.isFinite(filters.maxArea) && item.areaSqft > filters.maxArea) {
+      return false;
+    }
+
+    // Category-specific filters
+    if (filters.bedrooms && Number.isFinite(filters.bedrooms)) {
+      if (item.bedrooms === null || item.bedrooms < filters.bedrooms) return false;
+    }
+    if (filters.furnished && filters.furnished !== "ALL") {
+      if (item.furnished.toLowerCase() !== filters.furnished.toLowerCase()) return false;
+    }
+    if (filters.fireNoc) {
+      if (!item.commercialDetails?.fireNoc) return false;
+    }
+    if (filters.minWorkstations && Number.isFinite(filters.minWorkstations)) {
+      const seats = item.commercialDetails?.workstations ?? 0;
+      if (seats < filters.minWorkstations) return false;
+    }
+    if (filters.minClearHeightFt && Number.isFinite(filters.minClearHeightFt)) {
+      const h = item.industrialDetails?.clearHeightFt ?? 0;
+      if (h < filters.minClearHeightFt) return false;
+    }
+    if (filters.minPowerLoadKw && Number.isFinite(filters.minPowerLoadKw)) {
+      const kw = item.industrialDetails?.powerLoadKw ?? 0;
+      if (kw < filters.minPowerLoadKw) return false;
+    }
+    if (filters.craneProvision) {
+      if (!item.industrialDetails?.craneProvision) return false;
+    }
+    if (filters.landUseZone && filters.landUseZone !== "ALL") {
+      if (item.landDetails?.landUseZone !== filters.landUseZone) return false;
+    }
+    if (filters.conversionStatus && filters.conversionStatus !== "ALL") {
+      if (item.landDetails?.conversionStatus !== filters.conversionStatus) return false;
+    }
+    if (filters.cornerPlot) {
+      if (!item.landDetails?.cornerPlot) return false;
+    }
+
     if (query) {
-      const hay = `${item.title} ${item.neighborhood} ${item.cityName} ${item.amenities.join(" ")}`.toLowerCase();
+      const hay = [
+        item.title,
+        item.description,
+        item.neighborhood,
+        item.cityName,
+        item.referenceNo,
+        item.propertyTypeCode,
+        item.amenities.join(" "),
+        item.highlights.join(" "),
+      ]
+        .join(" ")
+        .toLowerCase();
       if (!hay.includes(query)) return false;
     }
     return true;
   });
+
+  if (filters.sort === "price_asc") {
+    return [...matched].sort((a, b) => a.price - b.price);
+  }
+  if (filters.sort === "price_desc") {
+    return [...matched].sort((a, b) => b.price - a.price);
+  }
+  if (filters.sort === "area_desc") {
+    return [...matched].sort((a, b) => b.areaSqft - a.areaSqft);
+  }
+  return matched;
 }
 
 export function getListingForActor(
@@ -1172,6 +1467,16 @@ export function getListingForActor(
   return null;
 }
 
+export function getOwnerListings(userId: string): PropertyListingRecord[] {
+  return structuredClone(
+    getState().listings.filter((l) => l.ownerId === userId || l.creatorId === userId)
+  );
+}
+
+export function getAdminReviewListings(): PropertyListingRecord[] {
+  return structuredClone(getState().listings);
+}
+
 export function createPrivateListingDraft(params: {
   creatorId: string;
   ownerName: string;
@@ -1185,6 +1490,8 @@ export function createPrivateListingDraft(params: {
   propertyTypeCode?: string;
   listingType: "RENT" | "SALE";
   title: string;
+  description?: string;
+  highlights?: string[];
   price: number;
   bedrooms: number | null;
   bathrooms: number | null;
@@ -1192,9 +1499,21 @@ export function createPrivateListingDraft(params: {
   furnished: string;
   amenities: string[];
   submitForVerification?: boolean;
+  residentialDetails?: ResidentialPropertyDetails | null;
+  commercialDetails?: CommercialPropertyDetails | null;
+  industrialDetails?: IndustrialPropertyDetails | null;
+  landDetails?: LandPropertyDetails | null;
 }): PropertyListingRecord {
   const s = getState();
   const now = new Date().toISOString();
+  const category = params.category ?? "RESIDENTIAL";
+  const accentByCategory: Record<PropertyCategory, string> = {
+    RESIDENTIAL: "from-violet-600 to-indigo-800",
+    COMMERCIAL: "from-slate-700 to-indigo-800",
+    INDUSTRIAL: "from-emerald-700 to-teal-900",
+    LAND: "from-lime-700 to-emerald-800",
+  };
+
   const listing: PropertyListingRecord = {
     id: `prop_${crypto.randomUUID().slice(0, 8)}`,
     referenceNo: `AGP-${params.countryCode}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`,
@@ -1202,18 +1521,20 @@ export function createPrivateListingDraft(params: {
     cityId: params.cityId,
     cityName: params.cityName,
     neighborhood: params.neighborhood,
-    category: params.category ?? "RESIDENTIAL",
+    category,
     propertyTypeCode: params.propertyTypeCode ?? "APARTMENT_FLAT",
     listingType: params.listingType,
     // Option C: New listings are ALWAYS private DRAFT or VERIFICATION_PENDING — NEVER PUBLISHED!
     status: params.submitForVerification ? "VERIFICATION_PENDING" : "DRAFT",
     title: params.title,
+    description: params.description?.trim() ?? "",
+    highlights: params.highlights ?? [],
     price: params.price,
     currencyCode: params.currencyCode,
     currencySymbol: params.currencySymbol,
     priceSuffix: params.listingType === "RENT" ? "/mo" : "",
-    bedrooms: params.bedrooms,
-    bathrooms: params.bathrooms,
+    bedrooms: category === "RESIDENTIAL" ? params.bedrooms : null,
+    bathrooms: category === "LAND" ? null : params.bathrooms,
     areaSqft: params.areaSqft,
     furnished: params.furnished,
     amenities: params.amenities,
@@ -1224,10 +1545,16 @@ export function createPrivateListingDraft(params: {
     documentAuthenticityChecked: false,
     ownershipAuthorityVerified: false,
     verified: false,
-    accent: "from-purple-700 to-indigo-800",
+    accent: accentByCategory[category],
     expiresAt: null,
     publishedAt: null,
     createdAt: now,
+    updatedAt: now,
+    coverMediaId: null,
+    residentialDetails: category === "RESIDENTIAL" ? params.residentialDetails ?? null : null,
+    commercialDetails: category === "COMMERCIAL" ? params.commercialDetails ?? null : null,
+    industrialDetails: category === "INDUSTRIAL" ? params.industrialDetails ?? null : null,
+    landDetails: category === "LAND" ? params.landDetails ?? null : null,
   };
 
   s.listings.unshift(listing);
@@ -1237,7 +1564,140 @@ export function createPrivateListingDraft(params: {
     `"${listing.title}" (${listing.referenceNo}) is saved privately under Option C policy until verification and admin approval complete.`,
     "LISTING"
   );
+  persistState();
   return listing;
+}
+
+const OWNER_EDITABLE_STATUSES = new Set<ListingStatus>([
+  "DRAFT",
+  "VERIFICATION_PENDING",
+  "ADDITIONAL_DOCUMENTS_REQUIRED",
+]);
+
+export function updateOwnerListingDraft(params: {
+  actorUserId: string;
+  listingId: string;
+  patch: {
+    title?: string;
+    description?: string;
+    highlights?: string[];
+    neighborhood?: string;
+    propertyTypeCode?: string;
+    listingType?: "RENT" | "SALE";
+    price?: number;
+    bedrooms?: number | null;
+    bathrooms?: number | null;
+    areaSqft?: number;
+    furnished?: string;
+    amenities?: string[];
+    cityId?: string;
+    cityName?: string;
+    statusAction?: "SAVE_DRAFT" | "SUBMIT_FOR_VERIFICATION" | "WITHDRAW";
+    residentialDetails?: ResidentialPropertyDetails | null;
+    commercialDetails?: CommercialPropertyDetails | null;
+    industrialDetails?: IndustrialPropertyDetails | null;
+    landDetails?: LandPropertyDetails | null;
+  };
+}): { ok: true; listing: PropertyListingRecord } | { ok: false; status: number; error: string } {
+  const s = getState();
+  const listing = s.listings.find((l) => l.id === params.listingId);
+  if (!listing) {
+    return { ok: false, status: 404, error: "Listing not found." };
+  }
+  if (listing.ownerId !== params.actorUserId && listing.creatorId !== params.actorUserId) {
+    return { ok: false, status: 403, error: "Only the property owner can edit this listing." };
+  }
+  if (!OWNER_EDITABLE_STATUSES.has(listing.status)) {
+    return {
+      ok: false,
+      status: 409,
+      error: `Listings in status ${listing.status} cannot be edited directly by the owner.`,
+    };
+  }
+
+  const p = params.patch;
+  if (p.title !== undefined) listing.title = p.title;
+  if (p.description !== undefined) listing.description = p.description;
+  if (p.highlights !== undefined) listing.highlights = p.highlights;
+  if (p.neighborhood !== undefined) listing.neighborhood = p.neighborhood;
+  if (p.propertyTypeCode !== undefined) listing.propertyTypeCode = p.propertyTypeCode;
+  if (p.listingType !== undefined) {
+    listing.listingType = p.listingType;
+    listing.priceSuffix = p.listingType === "RENT" ? "/mo" : "";
+  }
+  if (p.price !== undefined) listing.price = p.price;
+  if (p.bedrooms !== undefined) listing.bedrooms = listing.category === "RESIDENTIAL" ? p.bedrooms : null;
+  if (p.bathrooms !== undefined) listing.bathrooms = listing.category === "LAND" ? null : p.bathrooms;
+  if (p.areaSqft !== undefined) listing.areaSqft = p.areaSqft;
+  if (p.furnished !== undefined) listing.furnished = p.furnished;
+  if (p.amenities !== undefined) listing.amenities = p.amenities;
+  if (p.cityId !== undefined && p.cityName !== undefined) {
+    listing.cityId = p.cityId;
+    listing.cityName = p.cityName;
+  }
+
+  if (listing.category === "RESIDENTIAL" && p.residentialDetails !== undefined) {
+    listing.residentialDetails = p.residentialDetails;
+  } else if (listing.category === "COMMERCIAL" && p.commercialDetails !== undefined) {
+    listing.commercialDetails = p.commercialDetails;
+  } else if (listing.category === "INDUSTRIAL" && p.industrialDetails !== undefined) {
+    listing.industrialDetails = p.industrialDetails;
+  } else if (listing.category === "LAND" && p.landDetails !== undefined) {
+    listing.landDetails = p.landDetails;
+  }
+
+  if (p.statusAction === "SUBMIT_FOR_VERIFICATION") {
+    listing.status = "VERIFICATION_PENDING";
+    pushNotification(
+      params.actorUserId,
+      "Submitted for Verification",
+      `"${listing.title}" (${listing.referenceNo}) is queued for verification review.`,
+      "LISTING"
+    );
+  } else if (p.statusAction === "WITHDRAW") {
+    listing.status = "WITHDRAWN";
+    pushNotification(
+      params.actorUserId,
+      "Listing Withdrawn",
+      `"${listing.title}" (${listing.referenceNo}) was withdrawn by owner.`,
+      "LISTING"
+    );
+  } else if (p.statusAction === "SAVE_DRAFT" && listing.status === "VERIFICATION_PENDING") {
+    listing.status = "DRAFT";
+  }
+
+  listing.updatedAt = new Date().toISOString();
+  persistState();
+  return { ok: true, listing: structuredClone(listing) };
+}
+
+export function deleteOwnerDraftListing(params: {
+  actorUserId: string;
+  listingId: string;
+}): { ok: true; removedMediaPaths: string[] } | { ok: false; status: number; error: string } {
+  const s = getState();
+  const idx = s.listings.findIndex((l) => l.id === params.listingId);
+  if (idx === -1) {
+    return { ok: false, status: 404, error: "Listing not found." };
+  }
+  const listing = s.listings[idx]!;
+  if (listing.ownerId !== params.actorUserId && listing.creatorId !== params.actorUserId) {
+    return { ok: false, status: 403, error: "Only the property owner can delete this draft." };
+  }
+  if (listing.status !== "DRAFT" && listing.status !== "WITHDRAWN") {
+    return {
+      ok: false,
+      status: 409,
+      error: "Only DRAFT or WITHDRAWN listings can be deleted.",
+    };
+  }
+  s.listings.splice(idx, 1);
+  const removedMediaPaths = s.propertyMedia
+    .filter((m) => m.listingId === params.listingId)
+    .map((m) => m.storagePath);
+  s.propertyMedia = s.propertyMedia.filter((m) => m.listingId !== params.listingId);
+  persistState();
+  return { ok: true, removedMediaPaths };
 }
 
 export function approveAndPublishListing(params: {
@@ -1259,6 +1719,14 @@ export function approveAndPublishListing(params: {
   listing.status = "PUBLISHED";
   listing.publishedAt = new Date().toISOString();
   listing.expiresAt = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString();
+  listing.updatedAt = listing.publishedAt;
+
+  // Promote attached private draft media visibility to PUBLIC_LISTING upon publication
+  for (const media of s.propertyMedia) {
+    if (media.listingId === listing.id) {
+      media.visibility = "PUBLIC_LISTING";
+    }
+  }
 
   pushNotification(
     listing.ownerId,
@@ -1266,7 +1734,152 @@ export function approveAndPublishListing(params: {
     `"${listing.title}" (${listing.referenceNo}) passed verification and is now live.`,
     "LISTING"
   );
-  return { ok: true, listing };
+  persistState();
+  return { ok: true, listing: structuredClone(listing) };
+}
+
+export function reviewListingByAdmin(params: {
+  reviewerId: string;
+  listingId: string;
+  action: "REQUEST_DOCUMENTS" | "REJECT";
+  reason: string;
+}): { ok: true; listing: PropertyListingRecord } | { ok: false; status: number; error: string } {
+  const s = getState();
+  const listing = s.listings.find((l) => l.id === params.listingId);
+  if (!listing) {
+    return { ok: false, status: 404, error: "Listing not found." };
+  }
+  if (listing.creatorId === params.reviewerId || listing.ownerId === params.reviewerId) {
+    return { ok: false, status: 403, error: "Reviewers cannot moderate their own listing." };
+  }
+
+  const now = new Date().toISOString();
+  listing.status =
+    params.action === "REQUEST_DOCUMENTS" ? "ADDITIONAL_DOCUMENTS_REQUIRED" : "REJECTED";
+  listing.verified = false;
+  listing.updatedAt = now;
+  if (params.action === "REJECT") {
+    for (const media of s.propertyMedia) {
+      if (media.listingId === listing.id) {
+        media.visibility = "PRIVATE_DRAFT";
+      }
+    }
+  }
+
+  pushNotification(
+    listing.ownerId,
+    params.action === "REQUEST_DOCUMENTS" ? "Additional Documents Required" : "Listing Rejected",
+    `"${listing.title}" (${listing.referenceNo}): ${params.reason}`,
+    "LISTING"
+  );
+  persistState();
+  return { ok: true, listing: structuredClone(listing) };
+}
+
+// ------------------------------------------------------------------------------
+// Private Property Media Management (Option C Enforced)
+// ------------------------------------------------------------------------------
+export function getListingMediaCount(listingId: string): number {
+  return getState().propertyMedia.filter((m) => m.listingId === listingId).length;
+}
+
+export function addListingMediaRecord(record: PropertyMediaRecord): PropertyMediaRecord {
+  const s = getState();
+  if (record.isCover) {
+    for (const m of s.propertyMedia) {
+      if (m.listingId === record.listingId) {
+        m.isCover = false;
+      }
+    }
+    const listing = s.listings.find((l) => l.id === record.listingId);
+    if (listing) {
+      listing.coverMediaId = record.id;
+    }
+  }
+  s.propertyMedia.push(record);
+  persistState();
+  return structuredClone(record);
+}
+
+export function getMediaRecordById(mediaId: string): PropertyMediaRecord | null {
+  const found = getState().propertyMedia.find((m) => m.id === mediaId);
+  return found ? structuredClone(found) : null;
+}
+
+export function getMediaForListingActor(
+  listingId: string,
+  actor: { userId: string; roles: RoleCode[] } | null
+): PropertyMediaRecord[] {
+  const listing = getListingForActor(listingId, actor);
+  if (!listing) return [];
+
+  const isPrivilegedOrOwner =
+    actor !== null &&
+    (actor.userId === listing.ownerId ||
+      actor.userId === listing.creatorId ||
+      actor.roles.includes("ADMIN") ||
+      actor.roles.includes("SUPER_ADMIN"));
+
+  return structuredClone(
+    getState()
+      .propertyMedia.filter((m) => {
+        if (m.listingId !== listingId) return false;
+        if (listing.status === "PUBLISHED") {
+          return m.visibility === "PUBLIC_LISTING" || isPrivilegedOrOwner;
+        }
+        return isPrivilegedOrOwner;
+      })
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+  );
+}
+
+export function setCoverListingMedia(params: {
+  listingId: string;
+  mediaId: string;
+  actorUserId: string;
+}): { ok: true; media: PropertyMediaRecord } | { ok: false; status: number; error: string } {
+  const s = getState();
+  const listing = s.listings.find((l) => l.id === params.listingId);
+  if (!listing) return { ok: false, status: 404, error: "Listing not found." };
+  if (listing.ownerId !== params.actorUserId && listing.creatorId !== params.actorUserId) {
+    return { ok: false, status: 403, error: "Only the property owner can update cover media." };
+  }
+  const target = s.propertyMedia.find((m) => m.id === params.mediaId && m.listingId === params.listingId);
+  if (!target) return { ok: false, status: 404, error: "Media item not found." };
+  for (const m of s.propertyMedia) {
+    if (m.listingId === params.listingId) m.isCover = m.id === params.mediaId;
+  }
+  listing.coverMediaId = target.id;
+  persistState();
+  return { ok: true, media: structuredClone(target) };
+}
+
+export function deleteListingMediaRecord(params: {
+  listingId: string;
+  mediaId: string;
+  actorUserId: string;
+  isAdmin?: boolean;
+}): { ok: true; storagePath: string } | { ok: false; status: number; error: string } {
+  const s = getState();
+  const listing = s.listings.find((l) => l.id === params.listingId);
+  if (!listing) return { ok: false, status: 404, error: "Listing not found." };
+  if (!params.isAdmin && listing.ownerId !== params.actorUserId && listing.creatorId !== params.actorUserId) {
+    return { ok: false, status: 403, error: "Only the property owner can remove media." };
+  }
+  const idx = s.propertyMedia.findIndex((m) => m.id === params.mediaId && m.listingId === params.listingId);
+  if (idx === -1) return { ok: false, status: 404, error: "Media item not found." };
+  const [removed] = s.propertyMedia.splice(idx, 1);
+  if (listing.coverMediaId === removed!.id) {
+    const nextCover = s.propertyMedia.find((m) => m.listingId === params.listingId);
+    if (nextCover) {
+      nextCover.isCover = true;
+      listing.coverMediaId = nextCover.id;
+    } else {
+      listing.coverMediaId = null;
+    }
+  }
+  persistState();
+  return { ok: true, storagePath: removed!.storagePath };
 }
 
 export function toggleWishlist(userId: string, listingId: string): { saved: boolean; wishlistIds: string[] } {
@@ -1282,6 +1895,7 @@ export function toggleWishlist(userId: string, listingId: string): { saved: bool
   }
   const wishlistIds = Array.from(current);
   s.wishlists.set(userId, wishlistIds);
+  persistState();
   return { saved, wishlistIds };
 }
 
@@ -1305,6 +1919,7 @@ export function addContactCredits(userId: string, credits: number, planName: str
     `+${credits} contact credits added (${planName}). Available balance: ${user.contactCredits}.`,
     "CREDITS"
   );
+  persistState();
   return toPublicUser(user);
 }
 
@@ -1355,6 +1970,7 @@ export function unlockListingContact(
     referenceId: listingId,
     createdAt: new Date().toISOString(),
   });
+  persistState();
 
   return {
     ok: true,
@@ -1404,6 +2020,7 @@ export function addListingMessageForUser(
   }
   s.messages.set(key, next);
   pushNotification(userId, "Message Sent", `Your enquiry for "${listing.title}" was recorded.`, "MESSAGE");
+  persistState();
   return { ok: true, messages: next };
 }
 
@@ -1441,6 +2058,7 @@ export function createVisit(
     `${visit.visitType === "VIDEO_TOUR" ? "Video tour" : "In-person visit"} on ${visit.date} (${visit.timeSlot}) for "${visit.listingTitle}".`,
     "VISIT"
   );
+  persistState();
   return visit;
 }
 
@@ -1481,6 +2099,7 @@ export function createAgreementDraft(
     `Draft prepared for "${agreement.listingTitle}" starting ${agreement.moveInDate}.`,
     "AGREEMENT"
   );
+  persistState();
   return agreement;
 }
 
@@ -1492,5 +2111,6 @@ export function markUserNotificationsRead(userId: string): NotificationRecord[] 
   const s = getState();
   const updated = (s.notifications.get(userId) ?? []).map((n) => ({ ...n, read: true }));
   s.notifications.set(userId, updated);
+  persistState();
   return updated;
 }

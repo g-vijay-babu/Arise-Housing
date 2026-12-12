@@ -1,5 +1,4 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { z } from "zod";
 import { requirePublicUser } from "@/lib/auth/guards";
 import {
   createPrivateListingDraft,
@@ -7,37 +6,47 @@ import {
   listAllCountries,
 } from "@/lib/store/platform-store";
 import { resolveEnabledRegion } from "@/modules/countries/service";
+import { CreateListingSchema, normalizeCategoryInput } from "@/modules/listings/validation";
+
+function parseOptionalNum(raw: string | null): number | undefined {
+  if (!raw) return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
 
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
-  const maxPriceRaw = sp.get("maxPrice");
+  const sortRaw = sp.get("sort");
+  const sort =
+    sortRaw === "price_asc" || sortRaw === "price_desc" || sortRaw === "area_desc" || sortRaw === "newest"
+      ? sortRaw
+      : "newest";
+
   const listings = getPublicPublishedListings({
     cityId: sp.get("cityId") || "",
     countryCode: sp.get("countryCode") || "",
     listingType: sp.get("listingType") || "ALL",
     category: sp.get("category") || "ALL",
-    maxPrice: maxPriceRaw ? Number(maxPriceRaw) : undefined,
+    propertyTypeCode: sp.get("propertyTypeCode") || "ALL",
+    minPrice: parseOptionalNum(sp.get("minPrice")),
+    maxPrice: parseOptionalNum(sp.get("maxPrice")),
+    minArea: parseOptionalNum(sp.get("minArea")),
+    maxArea: parseOptionalNum(sp.get("maxArea")),
+    bedrooms: parseOptionalNum(sp.get("bedrooms")),
+    furnished: sp.get("furnished") || "ALL",
+    fireNoc: sp.get("fireNoc") === "true",
+    minWorkstations: parseOptionalNum(sp.get("minWorkstations")),
+    minClearHeightFt: parseOptionalNum(sp.get("minClearHeightFt")),
+    minPowerLoadKw: parseOptionalNum(sp.get("minPowerLoadKw")),
+    craneProvision: sp.get("craneProvision") === "true",
+    landUseZone: sp.get("landUseZone") || "ALL",
+    conversionStatus: sp.get("conversionStatus") || "ALL",
+    cornerPlot: sp.get("cornerPlot") === "true",
+    sort,
     q: sp.get("q") || "",
   });
   return NextResponse.json({ listings, count: listings.length });
 }
-
-const CreateListingSchema = z.object({
-  title: z.string().trim().min(5, "Title must be at least 5 characters."),
-  neighborhood: z.string().trim().min(2, "Neighborhood / address is required."),
-  category: z.enum(["RESIDENTIAL", "COMMERCIAL", "INDUSTRIAL", "LAND"]).default("RESIDENTIAL"),
-  propertyTypeCode: z.string().trim().default("APARTMENT_FLAT"),
-  listingType: z.enum(["RENT", "SALE"]),
-  price: z.coerce.number().positive("Price must be greater than zero."),
-  bedrooms: z.coerce.number().int().min(0).max(20).nullable().default(2),
-  bathrooms: z.coerce.number().min(0).max(20).nullable().default(2),
-  areaSqft: z.coerce.number().int().min(100),
-  furnished: z.string().trim().default("Semi-Furnished"),
-  amenities: z.array(z.string()).default(["Ownership Evidence Pending"]),
-  countryCode: z.string().min(2),
-  cityId: z.string().min(2),
-  submitForVerification: z.boolean().optional().default(false),
-});
 
 export async function POST(req: NextRequest) {
   const auth = await requirePublicUser(req);
@@ -74,6 +83,14 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const normalized = normalizeCategoryInput({
+    category: parsed.data.category,
+    propertyTypeCode: parsed.data.propertyTypeCode,
+    bedrooms: parsed.data.bedrooms,
+    bathrooms: parsed.data.bathrooms,
+    furnished: parsed.data.furnished,
+  });
+
   // Option C: Always created as private DRAFT or VERIFICATION_PENDING — never PUBLISHED
   const created = createPrivateListingDraft({
     creatorId: user.id,
@@ -85,16 +102,22 @@ export async function POST(req: NextRequest) {
     currencySymbol: resolved.region.currencySymbol,
     neighborhood: parsed.data.neighborhood,
     category: parsed.data.category,
-    propertyTypeCode: parsed.data.propertyTypeCode,
+    propertyTypeCode: normalized.propertyTypeCode,
     listingType: parsed.data.listingType,
     title: parsed.data.title,
+    description: parsed.data.description,
+    highlights: parsed.data.highlights,
     price: parsed.data.price,
-    bedrooms: parsed.data.bedrooms,
-    bathrooms: parsed.data.bathrooms,
+    bedrooms: normalized.bedrooms,
+    bathrooms: normalized.bathrooms,
     areaSqft: parsed.data.areaSqft,
-    furnished: parsed.data.furnished,
+    furnished: normalized.furnished,
     amenities: parsed.data.amenities,
     submitForVerification: parsed.data.submitForVerification,
+    residentialDetails: parsed.data.residentialDetails ?? null,
+    commercialDetails: parsed.data.commercialDetails ?? null,
+    industrialDetails: parsed.data.industrialDetails ?? null,
+    landDetails: parsed.data.landDetails ?? null,
   });
 
   return NextResponse.json({ listing: created }, { status: 201 });

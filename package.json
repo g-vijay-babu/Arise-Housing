@@ -8,11 +8,9 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "lint": "next lint",
+    "lint": "eslint .",
     "test": "tsx --test tests/**/*.test.ts",
-    "bootstrap:super-admin": "tsx scripts/bootstrap-super-admin.ts",
-    "legacy:start": "node backend/src/server.js",
-    "legacy:test": "node --test backend/tests/*.test.js"
+    "bootstrap:super-admin": "tsx scripts/bootstrap-super-admin.ts"
   },
   "dependencies": {
     "@simplewebauthn/browser": "^14.0.0",

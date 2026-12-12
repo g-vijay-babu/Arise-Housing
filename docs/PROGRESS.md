@@ -21,5 +21,5 @@
 
 ---
 
-## Next Step (Awaiting User Approval)
-- **Phase 2 — Property Marketplace:** Expand 4 property categories (Residential, Commercial, Industrial, Land) with category-specific fields/filters, private Supabase Storage media uploads + signed URLs, full property detail pages, and Owner Dashboard.
+## Next Step (Completed in Base App)
+- **Phase 2 — Base App & Property Marketplace:** Expanded 4 property categories (Residential, Commercial, Industrial, Land) with category-specific fields/filters, private media uploads + signed URLs, full property detail pages (`/listings/[id]`), Owner Dashboard (`/owner`), Admin listing moderation queue (`/secure-admin-access`), local disk persistence (`data/platform-state.json` & `data/private-media/`), ESLint config, and Phase 2 automated tests (`tests/phase2-base-app.test.ts`).

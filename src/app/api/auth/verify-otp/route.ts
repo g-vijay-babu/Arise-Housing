@@ -8,6 +8,7 @@ import {
   findPublicOtpChallenge,
   incrementPublicOtpAttempts,
   listAllCountries,
+  updateUserSession,
   upsertUserFromOtp,
 } from "@/lib/store/platform-store";
 import { resolveEnabledRegion } from "@/modules/countries/service";
@@ -114,7 +115,7 @@ export async function POST(req: NextRequest) {
     portalScope: "PUBLIC",
     mfaLevel: "OTP",
   });
-  sessionRecord.expiresAt = expiresAt;
+  updateUserSession(sessionRecord.id, { expiresAt });
 
   const res = NextResponse.json({ user: publicUser, token, expiresAt });
   attachSessionCookie(res, req, "PUBLIC", token, expiresAt);

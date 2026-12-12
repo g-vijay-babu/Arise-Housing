@@ -1,5 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { extractTokenFromRequest, isSessionActive, verifySessionJwt } from "@/lib/auth/session";
+import {
+  extractTokenFromRequest,
+  getTokenFromServerCookies,
+  isSessionActive,
+  verifySessionJwt,
+} from "@/lib/auth/session";
 import {
   findUserById,
   getSessionRecord,
@@ -13,11 +18,9 @@ export interface AuthenticatedContext {
   session: UserSessionRecord;
 }
 
-export async function resolveAuthenticatedContext(
-  req: NextRequest | Request,
-  preferredScope: PortalScope = "PUBLIC"
+export async function resolveAuthenticatedFromToken(
+  token: string | null | undefined
 ): Promise<AuthenticatedContext | null> {
-  const token = extractTokenFromRequest(req, preferredScope);
   const claims = await verifySessionJwt(token);
   if (!claims) return null;
 
@@ -32,6 +35,23 @@ export async function resolveAuthenticatedContext(
   }
 
   return { user, session };
+}
+
+export async function resolveServerActorFromCookies(): Promise<AuthenticatedContext | null> {
+  for (const scope of ["PUBLIC", "ADMIN", "SUPER_ADMIN"] as const) {
+    const token = await getTokenFromServerCookies(scope);
+    const ctx = await resolveAuthenticatedFromToken(token);
+    if (ctx) return ctx;
+  }
+  return null;
+}
+
+export async function resolveAuthenticatedContext(
+  req: NextRequest | Request,
+  preferredScope: PortalScope = "PUBLIC"
+): Promise<AuthenticatedContext | null> {
+  const token = extractTokenFromRequest(req, preferredScope);
+  return resolveAuthenticatedFromToken(token);
 }
 
 export async function requirePublicUser(

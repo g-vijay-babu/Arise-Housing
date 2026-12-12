@@ -1,20 +1,17 @@
-import MarketplaceClient from "@/components/MarketplaceClient";
-import { getPublicPublishedListings, listAllCountries } from "@/lib/store/platform-store";
-import { getEnabledCountries } from "@/modules/countries/service";
+import MarketplaceClient from "@/components/marketplace/MarketplaceClient";
+import { loadPublicMarketplaceData } from "@/lib/marketplace/load-public-marketplace";
 
 export const dynamic = "force-dynamic";
 
-export default function HomePage() {
-  const enabledCountries = getEnabledCountries(listAllCountries());
-  const publishedListings = getPublicPublishedListings({
-    countryCode: "IN",
-    cityId: "in-bengaluru",
-  });
+export default async function HomePage() {
+  const { enabledCountries, publishedListings, coverUrls } = await loadPublicMarketplaceData();
 
   return (
     <MarketplaceClient
       initialCountries={enabledCountries}
       initialListings={publishedListings}
+      initialCoverUrls={coverUrls}
+      activePath="/"
     />
   );
 }

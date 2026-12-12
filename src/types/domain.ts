@@ -166,6 +166,90 @@ export interface RecoveryCodeRecord {
   usedAt: string | null;
 }
 
+export type MediaType = "IMAGE" | "FLOOR_PLAN" | "VIDEO" | "DOCUMENT_PREVIEW";
+export type MediaVisibility = "PRIVATE_DRAFT" | "PUBLIC_LISTING";
+
+export interface ResidentialPropertyDetails {
+  bhkConfig: string;
+  balconies: number;
+  floorNumber: number | null;
+  totalFloors: number | null;
+  facing: string;
+  parkingSlots: number;
+  ageOfProperty: string;
+  preferredTenants: string;
+  reraId: string;
+}
+
+export interface CommercialPropertyDetails {
+  carpetAreaSqft: number | null;
+  superBuiltupSqft: number | null;
+  workstations: number | null;
+  cabins: number | null;
+  meetingRooms: number | null;
+  washrooms: number;
+  pantryAvailable: boolean;
+  powerBackupKva: number | null;
+  floorNumber: number | null;
+  totalFloors: number | null;
+  fireNoc: boolean;
+  occupancyCertificate: boolean;
+  lockInMonths: number | null;
+  leaseTermYears: number | null;
+}
+
+export interface IndustrialPropertyDetails {
+  plotAreaSqft: number | null;
+  builtupAreaSqft: number | null;
+  clearHeightFt: number | null;
+  powerLoadKw: number | null;
+  loadingDocks: number;
+  floorLoadKgSqm: number | null;
+  craneProvision: boolean;
+  effluentTreatmentPlant: boolean;
+  pollutionBoardNoc: boolean;
+  roadWidthFt: number | null;
+  zoningClassification: string;
+}
+
+export interface LandPropertyDetails {
+  plotAreaSqft: number;
+  areaUnit: "SQFT" | "SQYD" | "ACRES" | "HECTARES" | "GUNTHA" | "CENT";
+  dimensionsFt: string;
+  roadWidthFt: number | null;
+  openSides: number;
+  boundaryWall: boolean;
+  landUseZone: "RESIDENTIAL_ZONE" | "COMMERCIAL_ZONE" | "INDUSTRIAL_ZONE" | "AGRICULTURAL" | "MIXED_USE";
+  conversionStatus: "NA_CONVERTED" | "AGRICULTURAL" | "IN_PROCESS" | "FREEHOLD_URBAN";
+  fsiFar: number | null;
+  cornerPlot: boolean;
+  waterConnection: boolean;
+  electricityConnection: boolean;
+}
+
+export interface PropertyMediaRecord {
+  id: string;
+  listingId: string;
+  uploaderId: string;
+  storageBucket: string;
+  storagePath: string;
+  mediaType: MediaType;
+  mimeType: string;
+  byteSize: number;
+  fileName: string;
+  caption: string;
+  sortOrder: number;
+  isCover: boolean;
+  visibility: MediaVisibility;
+  checksumSha256: string;
+  createdAt: string;
+}
+
+export interface SignedPropertyMediaItem extends PropertyMediaRecord {
+  signedUrl: string;
+  signedUrlExpiresAt: string;
+}
+
 export interface PropertyListingRecord {
   id: string;
   referenceNo: string;
@@ -178,6 +262,8 @@ export interface PropertyListingRecord {
   listingType: ListingPurpose;
   status: ListingStatus;
   title: string;
+  description: string;
+  highlights: string[];
   price: number;
   currencyCode: string;
   currencySymbol: string;
@@ -198,6 +284,13 @@ export interface PropertyListingRecord {
   expiresAt: string | null;
   publishedAt: string | null;
   createdAt: string;
+  updatedAt?: string;
+  rejectionReason?: string | null;
+  coverMediaId?: string | null;
+  residentialDetails?: ResidentialPropertyDetails | null;
+  commercialDetails?: CommercialPropertyDetails | null;
+  industrialDetails?: IndustrialPropertyDetails | null;
+  landDetails?: LandPropertyDetails | null;
 }
 
 export interface AdminAccessAuditEvent {
